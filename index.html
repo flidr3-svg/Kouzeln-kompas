@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kouzelný kompas: Chyť ducha</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#141b38">
+<style>
+body{font-family:sans-serif;color:#fff;margin:0;padding:12px;text-align:center;background:radial-gradient(circle at 50% 20%,#2a3570,#141b38 70%)}
+h1{color:#ffd94d;font-size:24px;margin:6px}
+button{background:#ffd94d;border:0;border-radius:14px;padding:14px;font-size:18px;font-weight:bold;margin:5px;cursor:pointer}
+button:disabled{opacity:.45}
+input,select{font-size:16px;padding:7px;border-radius:8px;margin:3px}
+#bubble{background:#fff;color:#222;border-radius:16px;padding:14px;font-size:19px;min-height:58px;margin:10px auto;max-width:520px}
+#map{display:grid;grid-template-columns:repeat(4,58px);gap:4px;justify-content:center;margin:8px}
+.cell{background:rgba(46,58,102,.9);height:58px;border-radius:10px;font-size:12px;padding:3px;overflow:hidden}
+.pl{background:rgba(46,58,102,.9);border-radius:12px;padding:7px;margin:5px auto;max-width:430px}
+#compass{position:relative;width:min(92vw,430px);aspect-ratio:1;margin:10px auto;border-radius:50%;
+background:radial-gradient(circle,#35509e 0,#22336e 55%,#182452 100%);
+border:14px solid #c9972f;box-shadow:0 0 0 4px #7a5208,0 10px 30px #0009,inset 0 0 40px #0008}
+#compass:before{content:'✦ · ✦ · ✦ · ✦';position:absolute;inset:12% 0 auto;color:#ffe9a8;letter-spacing:18px;font-size:14px}
+.dir{position:absolute;width:30%;height:32%;padding:0;background:linear-gradient(#f2c95c,#c9972f);color:#3a2400;
+clip-path:polygon(50% 0,88% 100%,12% 100%);border-radius:0;font-size:15px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:12%}
+.dir span{font-size:26px}
+#dUp{left:35%;top:2%} #dDown{left:35%;bottom:2%;transform:rotate(180deg)}
+#dLeft{left:2%;top:34%;transform:rotate(270deg)} #dRight{right:2%;top:34%;transform:rotate(90deg)}
+#dDown b,#dLeft b,#dRight b{transform:rotate(180deg)}
+#hintBtn{position:absolute;left:37.5%;top:37.5%;width:25%;height:25%;border-radius:50%;padding:0;
+background:radial-gradient(circle,#ffe9a8,#e8b94a);color:#3a2400;font-size:13px;box-shadow:0 0 0 3px #7a5208}
+#hintBtn span{font-size:34px;display:block}
+.fig{position:absolute;width:21%;aspect-ratio:1;border-radius:50%;padding:2px;border:4px solid #fff8e6;
+font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
+.fig span{font-size:30px;display:block}
+.fig .light{display:none;position:absolute;right:4%;top:2%;width:18%;aspect-ratio:1;border-radius:50%;background:#ff2222;box-shadow:0 0 18px 8px #ff2222}
+.fig.lit .light{display:block;animation:blink .55s steps(2) infinite}
+@keyframes blink{50%{opacity:.15}}
+#f0{left:2%;top:2%} #f1{right:2%;top:2%} #f2{left:2%;bottom:2%} #f3{right:2%;bottom:2%}
+</style></head><body>
+<h1>🦉 Kouzelný kompas</h1>
+<div id="setup">
+<p>Obtížnost <select id="diff"><option value="1">1 lehká</option><option value="2">2 střední</option><option value="3">3 těžká</option></select></p>
+<div id="players"></div>
+<p>Hlas <select id="voice"></select></p>
+<button onclick="say('Ahoj, já jsem kouzelný kompas. Slyšíš mě?',.85,.85)">🔊 Vyzkoušet hlas</button>
+<button onclick="start()">▶ Začít hru</button>
+</div>
+<div id="game" style="display:none">
+<div id="info"></div><div id="map"></div><div id="bubble"></div>
+<div id="compass">
+<button class="fig" id="f0"></button><button class="fig" id="f1"></button>
+<button class="fig" id="f2"></button><button class="fig" id="f3"></button>
+<button class="dir act" id="dUp" onclick="move(0,-1)"><span>🌊</span><b>Moře</b></button>
+<button class="dir act" id="dLeft" onclick="move(-1,0)"><span>🏡</span><b>Vesnice</b></button>
+<button class="dir act" id="dRight" onclick="move(1,0)"><span>🌲</span><b>Les</b></button>
+<button class="dir act" id="dDown" onclick="move(0,1)"><span>⛰️</span><b>Hory</b></button>
+<button id="hintBtn" class="act" onclick="hint()"><span>🦉</span>Nápověda ?</button>
+</div>
+<button onclick="repeat()">🔁 Zopakovat</button>
+<button onclick="location.reload()">↩ Nová hra</button>
+<button id="musBtn" onclick="toggleMusic()">🎵 Hudba zapnutá</button>
+</div>
+<script>
+const $=id=>document.getElementById(id), rnd=a=>a[Math.floor(Math.random()*a.length)];
+const preset=[['Lucinka','myš','červená','#ff5a5a',3,0,1],['Máma','zajíc','zelená','#3ecf6e',0,0,1],
+['Táta','myš','modrá','#4aa8ff',0,3,1],['Host','zajíc','žlutá','#ffd23f',3,3,0]];
+const figOrder=[1,0,2,3];
+preset.forEach((p,i)=>{$('players').innerHTML+=`<div class="pl"><label><input type="checkbox" id="on${i}" ${p[6]?'checked':''}> ${p[2]}</label>
+<input id="nm${i}" value="${p[0]}" size="9"><select id="an${i}"><option ${p[1]=='myš'?'selected':''}>myš</option><option ${p[1]=='zajíc'?'selected':''}>zajíc</option></select></div>`});
+let voices=[];
+function loadVoices(){voices=speechSynthesis.getVoices().filter(v=>/^(cs|sk)/.test(v.lang));
+ if(!voices.length)voices=speechSynthesis.getVoices();
+ $('voice').innerHTML=voices.map((v,i)=>`<option value="${i}">${v.name} (${v.lang})</option>`).join('');
+ let g=voices.findIndex(v=>/google/i.test(v.name)&&/^cs/.test(v.lang)); if(g>=0)$('voice').value=g;}
+if(window.speechSynthesis){loadVoices();speechSynthesis.onvoiceschanged=loadVoices;}
+let last='',busy=false;
+function lock(v){busy=v;document.querySelectorAll('.act').forEach(b=>b.disabled=v)}
+function say(t,pitch=1,rate=.9,done){last=t;$('bubble').textContent=t;
+ if(!window.speechSynthesis){setTimeout(done||(()=>{}),900);return}
+ let u=new SpeechSynthesisUtterance(t);u.lang='cs-CZ';
+ if(voices[$('voice').value])u.voice=voices[$('voice').value];
+ u.pitch=pitch;u.rate=rate;let fired=false;
+ let finish=()=>{if(!fired){fired=true;if(done)done()}};
+ u.onend=finish;u.onerror=finish;
+ setTimeout(finish,t.length*130/rate+2500);
+ speechSynthesis.speak(u);}
+function saySeq(list,done){if(!list.length){if(done)done();return}
+ let s=list[0];if(s.light!==undefined)lightFig(s.light);
+ if(s.sfx)sfx(s.sfx);
+ say(s.t,s.pitch||1,s.rate||.9,()=>setTimeout(()=>saySeq(list.slice(1),done),250));}
+function repeat(){if(!busy&&last)say(last)}
+let AC=null,musicOn=true,musicTimer=null,noteI=0,noiseBuf=null;
+function audio(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state=='suspended')AC.resume();return AC}
+function tone(f,t=0,d=.4,type='sine',v=.08,slideTo){let ac=audio(),o=ac.createOscillator(),g=ac.createGain();
+ o.type=type;o.frequency.setValueAtTime(f,ac.currentTime+t);
+ if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,ac.currentTime+t+d);
+ g.gain.setValueAtTime(v,ac.currentTime+t);
+ g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+t+d);
+ o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+d)}
+function noise(t=0,d=.3,v=.1,filterFreq=800){let ac=audio();
+ if(!noiseBuf){noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
+  let ch=noiseBuf.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=Math.random()*2-1}
+ let src=ac.createBufferSource();src.buffer=noiseBuf;src.loop=true;
+ let fl=ac.createBiquadFilter();fl.type='bandpass';fl.frequency.value=filterFreq;fl.Q.value=.8;
+ let g=ac.createGain();g.gain.setValueAtTime(v,ac.currentTime+t);
+ g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+t+d);
+ src.connect(fl).connect(g).connect(ac.destination);
+ src.start(ac.currentTime+t);src.stop(ac.currentTime+t+d)}
+function sfx(n){if(!musicOn)return;
+ if(n=='chomp'){for(let i=0;i<6;i++){noise(i*.2,.07,.16,500);tone(150,i*.2,.08,'square',.08,80)}}
+ if(n=='bum'){tone(70,0,.25,'sine',.28,45);noise(0,.12,.12,250)}
+ if(n=='boing'){tone(180,0,.35,'sine',.14,520);tone(520,.3,.2,'sine',.08,300)}
+ if(n=='squeak'){tone(1400,0,.12,'sine',.10,2100);tone(1600,.16,.1,'sine',.08,2200)}
+ if(n=='step'){noise(0,.07,.10,400);noise(.16,.07,.10,350);
+  if(Math.random()<.5)tone(240,.05,.25,'sawtooth',.025,170)}
+ if(n=='creak'){for(let i=0;i<7;i++)tone(320-i*32,i*.1,.14,'sawtooth',.045,240-i*20);noise(0,.7,.05,900)}
+ if(n=='magic'){[880,1175,1568,2093].forEach((f,i)=>tone(f,i*.12,.5,'sine',.09))}
+ if(n=='boo'){tone(620,0,.8,'sine',.15,340);tone(640,.05,.8,'triangle',.07,360);noise(0,.7,.04,1200)}
+ if(n=='whoosh'){noise(0,.6,.18,600);noise(.1,.5,.14,1400)}
+ if(n=='owl'){tone(370,0,.28,'sine',.15,340);tone(370,.4,.45,'sine',.15,320)}
+ if(n=='frog'){for(let i=0;i<3;i++)tone(130,i*.22,.16,'square',.10,85)}
+ if(n=='bat'){for(let i=0;i<4;i++)tone(2400,i*.13,.07,'sine',.06,3100)}
+ if(n=='centipede'){for(let i=0;i<12;i++)noise(i*.07,.03,.07,1800)}
+ if(n=='wind'){noise(0,2.2,.05,400);noise(.6,1.8,.04,700)}
+ if(n=='tick'){tone(1200,0,.04,'square',.05);tone(900,.35,.04,'square',.05)}
+ if(n=='win'){[523,659,784,1046,1318].forEach((f,i)=>tone(f,i*.16,.6,'triangle',.16));sfx('magic')}
+ if(n=='hint')tone(880,0,.3,'sine',.09);}
+const melody=[440,0,523,0,659,0,523,0,392,0,440,0,330,0,0,0,440,0,523,0,659,0,784,0,659,0,523,0,440,0,0,0];
+function playMusic(){if(musicTimer)return;musicTimer=setInterval(()=>{if(!musicOn)return;
+ let f=melody[noteI++%melody.length];if(f)tone(f,0,.9,'triangle',.09);
+ if(noteI%32==0){tone(110,0,3,'sine',.10);sfx('wind')}
+ if(phase==2&&noteI%4==0)sfx('tick');
+ if(Math.random()<.015)sfx('owl')},420)}
+function toggleMusic(){musicOn=!musicOn;$('musBtn').textContent=musicOn?'🎵 Hudba zapnutá':'🔇 Hudba vypnutá';
+ if(musicOn){audio();playMusic()}}
+let P=[],walls={},doors=[],openDoors=new Set(),turn=0,phase=1,hubi=null,left=0,hintIdx=0,pinned=0,over=false;
+const animals=[['owl',.7,.82,'Húúú, poslouchej pozorně.'],['frog',.55,.8,'Kváá, promiň, to mi uklouzlo. Poslouchej.'],
+['bat',1.7,1.08,'Píp píp! Visím hlavou dolů, ale vidím přesně.'],['centipede',1.3,1.05,'Ťap ťap ťap! Všemi nožkami jsem dům oběhla.']];
+const jokes=['V domě je takové ticho, že je slyšet i stonožku ťapat. Ťap, ťap, ťap!',
+'Někde tu voní sýr a mrkvičky. Hubi tvrdí, že je jen hlídal. Jazykem.',
+'Prkna zase vržou. To buď Hubi utíká, nebo stonožka Ťapka cvičí ťapání.',
+'Netopýr Píp visí hlavou dolů a tvrdí, že z jeho pohledu je všechno rovně.'];
+const key=(x1,y1,x2,y2)=>[x1+','+y1,x2+','+y2].sort().join('|');
+const adj=p=>p.animal=='myš'?p.color:p.color.replace('á','ý');
+const voc=p=>p.animal=='myš'?'myško':'zajíci';
+function edges(){let e=[];for(let y=0;y<4;y++)for(let x=0;x<4;x++){if(x<3)e.push([x,y,x+1,y]);if(y<3)e.push([x,y,x,y+1])}return e}
+function connected(animal){let seen=new Set(['0,0']),q=[[0,0]];
+ while(q.length){let[x,y]=q.pop();for(let[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){let nx=x+dx,ny=y+dy;
+  if(nx<0||ny<0||nx>3||ny>3||seen.has(nx+','+ny))continue;let w=walls[key(x,y,nx,ny)]||'volno';
+  if(w=='volno'||(w=='myší díra'&&animal=='myš')||(w=='zaječí okno'&&animal=='zajíc')||openDoors.has(key(x,y,nx,ny))){seen.add(nx+','+ny);q.push([nx,ny])}}}
+ return seen.size==16}
+function gen(diff){for(let t=0;t<500;t++){walls={};doors=[];openDoors=new Set();
+ let e=edges().sort(()=>Math.random()-.5);
+ e.forEach(([a,b,c,d])=>walls[key(a,b,c,d)]=rnd(['volno','volno','volno','myší díra','zaječí okno','zeď']));
+ for(let i=0;i<diff;i++){let ed=e.find(([a,b,c,d])=>walls[key(a,b,c,d)]=='volno');
+  if(ed){walls[key(...ed)]='kouzelné dveře';doors.push(key(...ed))}}
+ doors.forEach(d=>openDoors.add(d));let ok=connected('myš')&&connected('zajíc');openDoors=new Set();
+ if(ok&&doors.length==diff)return}}
+function lightFig(playerIdx){figOrder.forEach((pi,fi)=>{let el=$('f'+fi);
+ el.classList.toggle('lit',pi===playerIdx&&P.some(p=>p.idx===pi))})}
+function drawFigs(){figOrder.forEach((pi,fi)=>{let el=$('f'+fi),p=P.find(q=>q.idx===pi);
+ let base=preset[pi];el.style.background=p?p.hex:'#4a4a6a';el.style.opacity=p?1:.45;
+ el.innerHTML=`<i class="light"></i><span>${(p?p.animal:base[1])=='myš'?'🐭':'🐰'}</span>${p?p.name:base[0]}`})}
+function start(){if(window.speechSynthesis)speechSynthesis.cancel();
+ P=preset.map((p,i)=>({idx:i,name:$('nm'+i).value,animal:$('an'+i).value,color:p[2],hex:p[3],x:p[4],y:p[5],on:$('on'+i).checked})).filter(p=>p.on);
+ if(P.length<2||!P.some(p=>p.animal=='myš')||!P.some(p=>p.animal=='zajíc')){alert('Musí hrát aspoň jedna myš a jeden zajíc.');return}
+ let diff=+$('diff').value;gen(diff);phase=1;hintIdx=0;hubi=null;pinned=0;over=false;
+ left=[0,0,30,22][diff];turn=Math.floor(Math.random()*P.length);
+ $('setup').style.display='none';$('game').style.display='block';draw();drawFigs();
+ audio();playMusic();lock(true);sfx('wind');
+ let seq=[{t:'Mňam mňam. Jak mi chutnají čerstvé mrkvičky a lahodný sýr!',pitch:1.4,rate:1.05,sfx:'chomp'},
+ {t:'Hubi zase hamounil dobroty. Rychle se vydejte do strašidelného domu a chyťte ho, ať je jeho lumpárnám jednou provždy konec.',pitch:.85,rate:.85},
+ {t:'Nejdřív najděte kouzelné dveře. Jakmile jejich vrzání Hubiho probudí, můžete ho chytit. Zvířecí obyvatelé domu vám určitě pomohou.',pitch:.85,rate:.85},
+ {t:'Ahoj, to je dobře, že jste tady. Přivítám všechny hráče.',pitch:.85,rate:.85}];
+ P.forEach(p=>seq.push({t:`Vítej, ${adj(p)} ${voc(p)} ${p.name}.`,pitch:.85,rate:.85,light:p.idx,sfx:'magic'}));
+ let s=P[turn],diffWord=['','lehkou','střední','těžkou'][diff];
+ seq.push({t:`Báječné, ${adj(s)} ${voc(s)} ${s.name}, můžeš začít. Neboj se, úkol nebude těžký. Hrajete ${diffWord} hru. Jdeme na to!`,pitch:.85,rate:.85,light:s.idx});
+ seq.push({t:`${adj(s)} ${voc(s)} ${s.name}, kam chceš jít? Stiskni směrové tlačítko.`,pitch:.85,rate:.85,light:s.idx});
+ saySeq(seq,()=>lock(false));}
+function draw(){$('map').innerHTML='';
+ for(let y=0;y<4;y++)for(let x=0;x<4;x++){let here=P.filter(p=>p.x==x&&p.y==y)
+  .map(p=>(p.animal=='myš'?'🐭':'🐰')+p.name).join('<br>');
+  $('map').innerHTML+=`<div class="cell">${here}</div>`}
+ $('info').textContent=(phase==1?`Fáze 1: hledejte kouzelné dveře (${openDoors.size}/${doors.length})`
+ :`Fáze 2: chyťte Hubiho!`+(left?` Zbývá ${left} tahů do půlnoci.`:''))
+ +` Na tahu: ${P[turn].name}`;lightFig(P[turn].idx)}
+function next(){if(over)return;turn=(turn+1)%P.length;draw();let p=P[turn];
+ let extra=Math.random()<.18?' '+rnd(jokes):'';
+ say(`${adj(p)} ${voc(p)} ${p.name}, kam chceš jít? Stiskni směrové tlačítko.${extra}`,.85,.85,()=>lock(false))}
+function move(dx,dy){if(busy||over)return;let p=P[turn],nx=p.x+dx,ny=p.y+dy;lock(true);
+ if(nx<0||ny<0||nx>3||ny>3){sfx('bum');
+  say(rnd(['Jejda, tam je vnější stěna domu. Zkus jiný směr.','Tudy ne. Tam už dům končí a začíná zahrada.']),1,.9,()=>lock(false));return}
+ let k=key(p.x,p.y,nx,ny),w=walls[k]||'volno';
+ if(w=='kouzelné dveře'&&!openDoors.has(k)){
+  if(P.some(q=>q!==p&&q.x==nx&&q.y==ny)){openDoors.add(k);sfx('creak');setTimeout(()=>sfx('magic'),500);p.x=nx;p.y=ny;
+   if(openDoors.size==doors.length){phase=2;
+    do{hubi=[Math.floor(Math.random()*4),Math.floor(Math.random()*4)]}while(P.some(q=>q.x==hubi[0]&&q.y==hubi[1]));
+    draw();saySeq([{t:'Vrz, vrz! Kouzelné dveře jsou otevřené.',pitch:.85,rate:.85,sfx:'creak'},
+    {t:'Búúú! Kdo mě budí? Já jsem Hubi a vaše dobroty jsou moje! Teda, byly. Trochu jsem ochutnal. Chyťte mě, jestli to dokážete!',pitch:1.4,rate:1.05,sfx:'boo'}],()=>afterTurn());return}
+   say('Vrz! Kouzelné dveře se otevřely. Jedny máme, hledejte další.',.85,.85,()=>afterTurn());return}
+  sfx('creak');say('Kouzelné dveře! Ale jeden je neotevře. Někdo musí stát na druhé straně a zatlačit z druhé strany.',.85,.85,()=>afterTurn());return}
+ let can=w=='volno'||openDoors.has(k)||(w=='myší díra'&&p.animal=='myš')||(w=='zaječí okno'&&p.animal=='zajíc');
+ if(!can){sfx(w=='zaječí okno'?'boing':w=='myší díra'?'squeak':'bum');
+  say(w=='zeď'?rnd(['Bum. Zeď. Tudy neprojde nikdo.','Au. To je zeď. Ta se neuhne.'])
+  :w=='myší díra'?rnd(['Myší díra. Zajíc je na ni moc veliký, zasekl by se i s ocáskem.','Tudy ne. Myší díra je jen pro myšky.'])
+  :rnd(['Příliš vysoko! Zaječí okno je pro myšku moc vysoko.','To okno je moc vysoko. Myšky křídla nemají, aspoň zatím.']),1,.9,()=>afterTurn());return}
+ p.x=nx;p.y=ny;sfx('step');if(w=='myší díra')sfx('squeak');if(w=='zaječí okno')sfx('boing');
+ if(phase==2&&hubi&&p.x==hubi[0]&&p.y==hubi[1]){
+  if(P.some(q=>q!==p&&q.x==p.x&&q.y==p.y)){over=true;draw();sfx('win');
+   say('Máme tě, Hubi! Hurá! Jste nejlepší lovci strašidel. Dobroty jsou zachráněné!',1.1,.95);return}
+  pinned=P.length-1;sfx('boo');
+  say(rnd(['Uf, skoro! Někdo je u mě v místnosti. Rychle, další lovec sem, než uteču!',
+  'Jejda, našli mě! Ale jeden mě nechytí. Kde je druhý lovec?']),1.4,1.05,()=>afterTurn(true));return}
+ say(rnd(['Volný průchod. Můžeš projít.','Cesta je volná. Šup tam.',
+  w=='myší díra'?'Myší díra. Myška se protáhne, ocásek za ní.':
+  w=='zaječí okno'?'Zaječí okno. Zajíc hop a je tam.':'Volno. Nikdo tu není, jen ticho a tma.']),1,.9,()=>afterTurn())}
+function hubiMove(){if(!hubi)return;let opts=[];
+ for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){let nx=hubi[0]+dx,ny=hubi[1]+dy;
+  if(nx>=0&&ny>=0&&nx<4&&ny<4&&!P.some(p=>p.x==nx&&p.y==ny))opts.push([nx,ny])}
+ if(opts.length)hubi=rnd(opts)}
+function afterTurn(justPinned){draw();
+ if(phase==2&&!justPinned){
+  if(pinned>0){pinned--;
+   if(pinned==0&&P.some(p=>p.x==hubi[0]&&p.y==hubi[1])){hubiMove();sfx('whoosh');sfx('boo');
+    say('Uf, utekl jsem. Snad příště. Nebo radši ne. Mě nedostanete!',1.4,1.05,()=>next());return}}
+  else if(Math.random()<.8)hubiMove();
+  if(left&&--left<=0){over=true;draw();sfx('boo');say('Půlnoc! Hubi utekl i s dobrotami. Příště ho dostanete.',1.4,1.05);return}}
+ if(phase==2&&pinned==0&&Math.random()<.3){sfx('boo');
+  say(rnd(['Mě nedostanete!','Búúú, tady jsem. Teda, tady jsem byl.','Chytit Hubiho? To se vám jen zdá!']),1.4,1.05,()=>next());return}
+ next()}
+function hint(){if(busy||over)return;lock(true);
+ let[sound,pitch,rate,intro]=animals[hintIdx++%4];sfx(sound);let t;
+ if(phase==1){let closed=doors.filter(d=>!openDoors.has(d));
+  if(!closed.length)t='Dveře už jsou otevřené, hledejte Hubiho.';
+  else{let a=closed[0].split('|')[0].split(',').map(Number);
+   t=`Kouzelné dveře jsou ${a[1]<2?'v horní':'v dolní'} polovině domu, spíš ${a[0]<2?'vlevo':'vpravo'}.`}}
+ else{let part=(hubi[1]<2?'nahoře':'dole')+' '+(hubi[0]<2?'vlevo':'vpravo');
+  t=`Hubi se schovává ${part}. Ale pššt, ať to neslyší.`}
+ setTimeout(()=>say(`${intro} ${t}`,pitch,rate,()=>afterTurn()),750)}
+</script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body></html>
