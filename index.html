@@ -63,7 +63,7 @@ font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
 <script>
 const $=id=>document.getElementById(id), rnd=a=>a[Math.floor(Math.random()*a.length)];
 const preset=[['Lucinka','myš','červená','#ff5a5a',3,0,1],['Máma','zajíc','zelená','#3ecf6e',0,0,1],
-['Táta','myš','modrá','#4aa8ff',0,3,1],['Host','zajíc','žlutá','#ffd23f',3,3,0]];
+['Táta','zajíc','modrá','#4aa8ff',0,3,1],['Host','myš','žlutá','#ffd23f',3,3,0]];
 const figOrder=[1,0,2,3];
 preset.forEach((p,i)=>{$('players').innerHTML+=`<div class="pl"><label><input type="checkbox" id="on${i}" ${p[6]?'checked':''}> ${p[2]} ${p[1]=='myš'?'🐭 myš':'🐰 zajíc'}</label>
 <input id="nm${i}" value="${p[0]}" size="10"></div>`});
@@ -123,7 +123,14 @@ function sfx(n){if(!musicOn)return;
  if(n=='centipede'){for(let i=0;i<12;i++)noise(i*.07,.03,.07,1800)}
  if(n=='wind'){noise(0,2.2,.05,400);noise(.6,1.8,.04,700)}
  if(n=='tick'){tone(1200,0,.04,'square',.05);tone(900,.35,.04,'square',.05)}
- if(n=='win'){[523,659,784,1046,1318].forEach((f,i)=>tone(f,i*.16,.6,'triangle',.16));sfx('magic')}
+ if(n=='win'){
+  for(let i=0;i<14;i++)noise(i*.06,.05,.10,2200);
+  let seq=[[523,0,.18],[523,.2,.18],[523,.4,.18],[659,.6,.45],
+           [523,1.15,.18],[523,1.35,.18],[523,1.55,.18],[659,1.75,.45],
+           [784,2.3,.35],[659,2.7,.18],[784,2.9,.18],[1046,3.1,.9]];
+  seq.forEach(([f,t,d])=>{tone(f,t,d,'sawtooth',.11);tone(f/2,t,d,'triangle',.10);tone(f*1.5,t,d,'sawtooth',.035)});
+  [523,659,784,1046].forEach(f=>tone(f,3.1,1.2,'sawtooth',.07));
+  noise(3.1,.7,.12,6000);sfx('magic')}
  if(n=='hint')tone(880,0,.3,'sine',.09);}
 const melody=[440,0,523,0,659,0,523,0,392,0,440,0,330,0,0,0,440,0,523,0,659,0,784,0,659,0,523,0,440,0,0,0];
 function playMusic(){if(musicTimer)return;musicTimer=setInterval(()=>{if(!musicOn)return;
@@ -214,7 +221,7 @@ function move(dx,dy){if(busy||over)return;let p=P[turn],nx=p.x+dx,ny=p.y+dy;lock
  p.x=nx;p.y=ny;sfx('step');if(w=='myší díra')sfx('squeak');if(w=='zaječí okno')sfx('boing');
  if(phase==2&&hubi&&p.x==hubi[0]&&p.y==hubi[1]){
   if(P.some(q=>q!==p&&q.x==p.x&&q.y==p.y)){over=true;draw();sfx('win');
-   say('Máme tě, Hubi! Hurá! Jste nejlepší lovci strašidel. Dobroty jsou zachráněné!',1.1,.95);return}
+   setTimeout(()=>say('Máme tě, Hubi! Hurá! Jste nejlepší lovci strašidel. Dobroty jsou zachráněné!',1.1,.95),4200);return}
   pinned=P.length-1;sfx('boo');
   say(rnd(['Uf, skoro! Někdo je u mě v místnosti. Rychle, další lovec sem, než uteču!',
   'Jejda, našli mě! Ale jeden mě nechytí. Kde je druhý lovec?']),1.4,1.05,()=>afterTurn(true));return}
