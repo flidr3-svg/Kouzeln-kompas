@@ -154,18 +154,31 @@ const voc=p=>p.animal=='myš'?'myško':'zajíci';
 const rowName=y=>['v řadě u moře','v druhé řadě od moře','v třetí řadě od moře','v řadě u hor'][y];
 const colName=x=>['první místnost od vesnice','druhá místnost od vesnice','třetí místnost od vesnice','místnost u lesa'][x];
 function edges(){let e=[];for(let y=0;y<4;y++)for(let x=0;x<4;x++){if(x<3)e.push([x,y,x+1,y]);if(y<3)e.push([x,y,x,y+1])}return e}
-function connected(animal){let seen=new Set(['0,0']),q=[[0,0]];
+function passable(w,animal,openSet,k){return w=='volno'||(w=='myší díra'&&animal=='myš')||
+ (w=='zaječí okno'&&animal=='zajíc')||openSet.has(k)}
+function reach(sx,sy,animal,openSet){let seen=new Set([sx+','+sy]),q=[[sx,sy]];
  while(q.length){let[x,y]=q.pop();for(let[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){let nx=x+dx,ny=y+dy;
-  if(nx<0||ny<0||nx>3||ny>3||seen.has(nx+','+ny))continue;let w=walls[key(x,y,nx,ny)]||'volno';
-  if(w=='volno'||(w=='myší díra'&&animal=='myš')||(w=='zaječí okno'&&animal=='zajíc')||openDoors.has(key(x,y,nx,ny))){seen.add(nx+','+ny);q.push([nx,ny])}}}
- return seen.size==16}
-function gen(diff){for(let t=0;t<500;t++){walls={};doors=[];openDoors=new Set();
- let e=edges().sort(()=>Math.random()-.5);
- e.forEach(([a,b,c,d])=>walls[key(a,b,c,d)]=rnd(['volno','volno','volno','myší díra','zaječí okno','zeď']));
- for(let i=0;i<diff;i++){let ed=e.find(([a,b,c,d])=>walls[key(a,b,c,d)]=='volno');
-  if(ed){walls[key(...ed)]='kouzelné dveře';doors.push(key(...ed))}}
- doors.forEach(d=>openDoors.add(d));let ok=connected('myš')&&connected('zajíc');openDoors=new Set();
- if(ok&&doors.length==diff)return}}
+  if(nx<0||ny<0||nx>3||ny>3||seen.has(nx+','+ny))continue;let k=key(x,y,nx,ny);
+  if(passable(walls[k]||'volno',animal,openSet,k)){seen.add(nx+','+ny);q.push([nx,ny])}}}
+ return seen}
+function doorsOpenable(){let opened=new Set(),remaining=new Set(doors);
+ let progress=true;
+ while(remaining.size&&progress){progress=false;
+  for(let d of[...remaining]){let[a,b]=d.split('|');
+   let reachA=P.some(p=>reach(p.x,p.y,p.animal,opened).has(a));
+   let reachB=P.some(p=>reach(p.x,p.y,p.animal,opened).has(b));
+   if(reachA&&reachB){opened.add(d);remaining.delete(d);progress=true}}}
+ return remaining.size==0}
+function gen(diff){for(let t=0;t<20000;t++){walls={};doors=[];openDoors=new Set();
+ let types=[...Array(4).fill('myší díra'),...Array(4).fill('zaječí okno'),
+  ...Array(2).fill('zeď'),...Array(14).fill('volno')].sort(()=>Math.random()-.5);
+ let e=edges();e.forEach(([a,b,c,d],i)=>walls[key(a,b,c,d)]=types[i]);
+ let free=e.filter(([a,b,c,d])=>walls[key(a,b,c,d)]=='volno').sort(()=>Math.random()-.5);
+ for(let i=0;i<diff;i++){walls[key(...free[i])]='kouzelné dveře';doors.push(key(...free[i]))}
+ let allOpen=new Set(doors);
+ if(reach(0,0,'myš',allOpen).size<16||reach(0,0,'zajíc',allOpen).size<16)continue;
+ if(!doorsOpenable())continue;
+ return}}
 function lightFig(playerIdx){figOrder.forEach((pi,fi)=>{let el=$('f'+fi);
  el.classList.toggle('lit',pi===playerIdx&&P.some(p=>p.idx===pi))})}
 function drawFigs(){figOrder.forEach((pi,fi)=>{let el=$('f'+fi),p=P.find(q=>q.idx===pi);
@@ -189,9 +202,11 @@ function start(){if(window.speechSynthesis)speechSynthesis.cancel();
  seq.push({t:`${adj(s)} ${voc(s)} ${s.name}, kam chceš jít? Stiskni směrové tlačítko.`,pitch:.85,rate:.85,light:s.idx});
  saySeq(seq,()=>lock(false));}
 function draw(){$('map').innerHTML='';
+ const corner={'0,0':'#2e8b4f','3,0':'#b84a2b','0,3':'#2b5ea8','3,3':'#b89a1e'};
  for(let y=0;y<4;y++)for(let x=0;x<4;x++){let here=P.filter(p=>p.x==x&&p.y==y)
   .map(p=>(p.animal=='myš'?'🐭':'🐰')+p.name).join('<br>');
-  $('map').innerHTML+=`<div class="cell">${here}</div>`}
+  let bg=corner[x+','+y]?` style="background:${corner[x+','+y]}"`:'';
+  $('map').innerHTML+=`<div class="cell"${bg}>${here}</div>`}
  $('info').textContent=(phase==1?`Fáze 1: hledejte kouzelné dveře (${openDoors.size}/${doors.length})`
  :`Fáze 2: chyťte Hubiho!`+(left?` Zbývá ${left} tahů do půlnoci.`:''))
  +` Na tahu: ${P[turn].name}`;lightFig(P[turn].idx)}
