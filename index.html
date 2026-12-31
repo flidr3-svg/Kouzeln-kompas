@@ -36,9 +36,22 @@ font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
 .fig.lit .light{display:block;animation:blink .55s steps(2) infinite}
 @keyframes blink{50%{opacity:.15}}
 #f0{left:2%;top:2%} #f1{right:2%;top:2%} #f2{left:2%;bottom:2%} #f3{right:2%;bottom:2%}
+#celebrate{display:none;position:fixed;inset:0;background:rgba(20,27,56,.96);z-index:10;overflow:hidden;padding-top:30px}
+#celebrate h2{color:#ffd94d;font-size:30px;margin:6px}
+.party{display:flex;justify-content:center;align-items:flex-end;gap:6px;margin:20px 0}
+.party button{background:none;font-size:64px;padding:4px;animation:jump .7s ease-in-out infinite alternate}
+.party button:nth-child(2){animation-delay:.15s}.party button:nth-child(3){animation-delay:.3s}
+.party button:nth-child(4){animation-delay:.45s}.party button:nth-child(5){animation-delay:.6s}
+#hubiBtn{font-size:92px;position:relative}
+#hubiBtn:before{content:'💫 ⭐ 💫';position:absolute;left:0;right:0;top:-28px;font-size:24px;animation:spin 1.6s linear infinite}
+@keyframes jump{from{transform:translateY(0)}to{transform:translateY(-22px)}}
+@keyframes spin{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}
+.fall{position:absolute;top:-50px;font-size:34px;animation:fall linear forwards;pointer-events:none}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
+#againBtn{font-size:22px;padding:16px 26px;border-radius:20px}
 </style></head><body>
 <h1>🦉 Kouzelný kompas</h1>
-<div style="font-size:12px;opacity:.7">verze 10</div>
+<div style="font-size:12px;opacity:.7">verze 11</div>
 <div id="setup">
 <p>Obtížnost <select id="diff"><option value="1">1 lehká</option><option value="2">2 střední</option><option value="3">3 těžká</option></select></p>
 <div id="players"></div>
@@ -60,6 +73,20 @@ font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
 <button onclick="repeat()">🔁 Zopakovat</button>
 <button onclick="location.reload()">↩ Nová hra</button>
 <button id="musBtn" onclick="toggleMusic()">🎵 Hudba zapnutá</button>
+</div>
+<div id="celebrate">
+<h2>🎉 Máme tě, Hubi! 🎉</h2>
+<div id="winText" style="font-size:19px"></div>
+<div class="party">
+<button onclick="tapAnimal('squeak','Píp! Myška má radost!')">🐭</button>
+<button onclick="tapAnimal('boing','Hop hop! Zajíc skáče radostí!')">🐰</button>
+<button id="hubiBtn" onclick="tapHubi()">👻</button>
+<button onclick="tapAnimal('owl','Húúú! Sova je pyšná!')">🦉</button>
+<button onclick="tapAnimal('frog','Kváá! Žába slaví taky!')">🐸</button>
+</div>
+<div style="font-size:44px">🧀 🥕 🧀 🥕 🧀</div>
+<p>Ťukni na zvířátka a na Hubiho!</p>
+<button id="againBtn" onclick="location.reload()">▶ Hrát znovu</button>
 </div>
 <script>
 const $=id=>document.getElementById(id), rnd=a=>a[Math.floor(Math.random()*a.length)];
@@ -230,6 +257,19 @@ function next(){if(over)return;turn=(turn+1)%P.length;draw();let p=P[turn];
   extra=' Hubi už je z toho utíkání unavený a zpomaluje. Teď máte šanci!'}
  else if(Math.random()<.15)extra=' '+rnd(jokes);
  say(`${adj(p)} ${voc(p)} ${p.name}, kam chceš jít? Stiskni směrové tlačítko.${extra}`,.85,.85,()=>lock(false))}
+function celebrate(p){let here=P.filter(q=>q.x==p.x&&q.y==p.y).map(q=>q.name).join(' a ');
+ $('winText').textContent=here+', zachránili jste dobroty! 🧀🥕';
+ $('celebrate').style.display='block';
+ let items=['🧀','🥕','🎉','⭐','🎊'];
+ for(let i=0;i<40;i++){let s=document.createElement('span');s.className='fall';
+  s.textContent=rnd(items);s.style.left=Math.random()*96+'%';
+  s.style.animationDuration=(2.5+Math.random()*3)+'s';
+  s.style.animationDelay=(Math.random()*2)+'s';
+  $('celebrate').appendChild(s)}}
+function tapAnimal(sound,text){let was=musicOn;musicOn=true;sfx(sound);musicOn=was;say(text,1.2,1)}
+function tapHubi(){let was=musicOn;musicOn=true;sfx('boo');musicOn=was;
+ say(rnd(['Au, moje hlava! Točí se mi celý dům!','He he he, to lechtá! Nechte mě!',
+ 'Už budu hodný! Slibuju! Teda, skoro.','Búúú... já už nechci hamounit.']),1.4,1.05)}
 function move(dx,dy){if(busy||over)return;let p=P[turn],nx=p.x+dx,ny=p.y+dy;lock(true);
  if(nx<0||ny<0||nx>3||ny>3){sfx('bum');
   say(rnd(['Jejda, tam je vnější stěna domu. Zkus jiný směr. Zůstaň stát.','Tudy ne. Tam už dům končí a začíná zahrada. Zůstaň stát.']),1,.9,()=>lock(false));return}
@@ -249,7 +289,7 @@ function move(dx,dy){if(busy||over)return;let p=P[turn],nx=p.x+dx,ny=p.y+dy;lock
   :rnd(['Příliš vysoko! Zaječí okno je pro myšku moc vysoko.','To okno je moc vysoko. Myšky křídla nemají, aspoň zatím.']))+' Zůstaň stát.',1,.9,()=>afterTurn());return}
  p.x=nx;p.y=ny;sfx('step');if(w=='myší díra')sfx('squeak');if(w=='zaječí okno')sfx('boing');
  if(phase==2&&hubi&&p.x==hubi[0]&&p.y==hubi[1]){
-  if(P.some(q=>q!==p&&q.x==p.x&&q.y==p.y)){over=true;draw();sfx('win');
+  if(P.some(q=>q!==p&&q.x==p.x&&q.y==p.y)){over=true;draw();sfx('win');celebrate(p);
    say('Máme tě, Hubi! Hurá! Jste nejlepší lovci strašidel. Dobroty jsou zachráněné!',1.1,.95);return}
   pinned=P.length-1;sfx('boo');
   say(rnd(['Uf, skoro! Někdo je u mě v místnosti. Rychle, další lovec sem, než uteču!',
