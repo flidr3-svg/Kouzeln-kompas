@@ -169,12 +169,17 @@ function doorsOpenable(){let opened=new Set(),remaining=new Set(doors);
    let reachB=P.some(p=>reach(p.x,p.y,p.animal,opened).has(b));
    if(reachA&&reachB){opened.add(d);remaining.delete(d);progress=true}}}
  return remaining.size==0}
+function hasMove(p){for(let[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){let nx=p.x+dx,ny=p.y+dy;
+  if(nx<0||ny<0||nx>3||ny>3)continue;let k=key(p.x,p.y,nx,ny),w=walls[k]||'volno';
+  if(w=='volno'||(w=='myší díra'&&p.animal=='myš')||(w=='zaječí okno'&&p.animal=='zajíc'))return true}
+ return false}
 function gen(diff){for(let t=0;t<20000;t++){walls={};doors=[];openDoors=new Set();
  let types=[...Array(4).fill('myší díra'),...Array(4).fill('zaječí okno'),
   ...Array(2).fill('zeď'),...Array(14).fill('volno')].sort(()=>Math.random()-.5);
  let e=edges();e.forEach(([a,b,c,d],i)=>walls[key(a,b,c,d)]=types[i]);
  let free=e.filter(([a,b,c,d])=>walls[key(a,b,c,d)]=='volno').sort(()=>Math.random()-.5);
  for(let i=0;i<diff;i++){walls[key(...free[i])]='kouzelné dveře';doors.push(key(...free[i]))}
+ if(!P.every(hasMove))continue;
  let allOpen=new Set(doors);
  if(reach(0,0,'myš',allOpen).size<16||reach(0,0,'zajíc',allOpen).size<16)continue;
  if(!doorsOpenable())continue;
@@ -240,9 +245,10 @@ function move(dx,dy){if(busy||over)return;let p=P[turn],nx=p.x+dx,ny=p.y+dy;lock
   pinned=P.length-1;sfx('boo');
   say(rnd(['Uf, skoro! Někdo je u mě v místnosti. Rychle, další lovec sem, než uteču!',
   'Jejda, našli mě! Ale jeden mě nechytí. Kde je druhý lovec?']),1.4,1.05,()=>afterTurn(true));return}
- say(rnd(['Volný průchod. Můžeš projít.','Cesta je volná. Šup tam.',
-  w=='myší díra'?'Myší díra. Myška se protáhne, ocásek za ní.':
-  w=='zaječí okno'?'Zaječí okno. Zajíc hop a je tam.':'Volno. Nikdo tu není, jen ticho a tma.']),1,.9,()=>afterTurn())}
+ say(w=='myší díra'?rnd(['Myší díra. Myška se protáhne, ocásek za ní.','Protáhla ses myší dírou.'])
+  :w=='zaječí okno'?rnd(['Zaječí okno. Zajíc hop a je tam.','Hop! Proskočil jsi zaječím oknem.'])
+  :openDoors.has(k)?'Otevřené kouzelné dveře. Můžeš projít.'
+  :rnd(['Volný průchod. Můžeš projít.','Cesta je volná. Šup tam.','Volno. Nikdo tu není, jen ticho a tma.']),1,.9,()=>afterTurn())}
 function hubiMove(){if(!hubi)return;let opts=[];
  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){let nx=hubi[0]+dx,ny=hubi[1]+dy;
   if(nx>=0&&ny>=0&&nx<4&&ny<4&&!P.some(p=>p.x==nx&&p.y==ny))opts.push([nx,ny])}
