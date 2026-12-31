@@ -38,6 +38,7 @@ font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
 #f0{left:2%;top:2%} #f1{right:2%;top:2%} #f2{left:2%;bottom:2%} #f3{right:2%;bottom:2%}
 </style></head><body>
 <h1>🦉 Kouzelný kompas</h1>
+<div style="font-size:12px;opacity:.7">verze 10</div>
 <div id="setup">
 <p>Obtížnost <select id="diff"><option value="1">1 lehká</option><option value="2">2 střední</option><option value="3">3 těžká</option></select></p>
 <div id="players"></div>
@@ -106,7 +107,7 @@ function noise(t=0,d=.3,v=.1,filterFreq=800){let ac=audio();
  g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+t+d);
  src.connect(fl).connect(g).connect(ac.destination);
  src.start(ac.currentTime+t);src.stop(ac.currentTime+t+d)}
-function sfx(n){if(!musicOn)return;
+function sfx(n){if(!musicOn&&n!='win')return;
  if(n=='chomp'){for(let i=0;i<6;i++){noise(i*.2,.07,.16,500);tone(150,i*.2,.08,'square',.08,80)}}
  if(n=='bum'){tone(70,0,.25,'sine',.28,45);noise(0,.12,.12,250)}
  if(n=='boing'){tone(180,0,.35,'sine',.14,520);tone(520,.3,.2,'sine',.08,300)}
@@ -123,14 +124,14 @@ function sfx(n){if(!musicOn)return;
  if(n=='centipede'){for(let i=0;i<12;i++)noise(i*.07,.03,.07,1800)}
  if(n=='wind'){noise(0,2.2,.05,400);noise(.6,1.8,.04,700)}
  if(n=='tick'){tone(1200,0,.04,'square',.05);tone(900,.35,.04,'square',.05)}
- if(n=='win'){
+ if(n=='win'){audio();
   for(let i=0;i<14;i++)noise(i*.06,.05,.10,2200);
   let seq=[[523,0,.18],[523,.2,.18],[523,.4,.18],[659,.6,.45],
            [523,1.15,.18],[523,1.35,.18],[523,1.55,.18],[659,1.75,.45],
            [784,2.3,.35],[659,2.7,.18],[784,2.9,.18],[1046,3.1,.9]];
   seq.forEach(([f,t,d])=>{tone(f,t,d,'sawtooth',.11);tone(f/2,t,d,'triangle',.10);tone(f*1.5,t,d,'sawtooth',.035)});
   [523,659,784,1046].forEach(f=>tone(f,3.1,1.2,'sawtooth',.07));
-  noise(3.1,.7,.12,6000);sfx('magic')}
+  noise(3.1,.7,.12,6000)}
  if(n=='hint')tone(880,0,.3,'sine',.09);}
 const melody=[440,0,523,0,659,0,523,0,392,0,440,0,330,0,0,0,440,0,523,0,659,0,784,0,659,0,523,0,440,0,0,0];
 function playMusic(){if(musicTimer)return;musicTimer=setInterval(()=>{if(!musicOn)return;
@@ -174,6 +175,7 @@ function hasMove(p){for(let[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){let nx=p.x+dx,n
   if(nx<0||ny<0||nx>3||ny>3)continue;let k=key(p.x,p.y,nx,ny),w=walls[k]||'volno';
   if(w=='volno'||(w=='myší díra'&&p.animal=='myš')||(w=='zaječí okno'&&p.animal=='zajíc'))return true}
  return false}
+function doorAtStart(){return P.some(p=>doors.some(d=>d.split('|').includes(p.x+','+p.y)))}
 function gen(diff){for(let t=0;t<20000;t++){walls={};doors=[];openDoors=new Set();
  let types=[...Array(4).fill('myší díra'),...Array(4).fill('zaječí okno'),
   ...Array(2).fill('zeď'),...Array(14).fill('volno')].sort(()=>Math.random()-.5);
@@ -181,6 +183,7 @@ function gen(diff){for(let t=0;t<20000;t++){walls={};doors=[];openDoors=new Set(
  let free=e.filter(([a,b,c,d])=>walls[key(a,b,c,d)]=='volno').sort(()=>Math.random()-.5);
  for(let i=0;i<diff;i++){walls[key(...free[i])]='kouzelné dveře';doors.push(key(...free[i]))}
  if(!P.every(hasMove))continue;
+ if(doorAtStart())continue;
  let allOpen=new Set(doors);
  if(reach(0,0,'myš',allOpen).size<16||reach(0,0,'zajíc',allOpen).size<16)continue;
  if(!doorsOpenable())continue;
@@ -247,7 +250,7 @@ function move(dx,dy){if(busy||over)return;let p=P[turn],nx=p.x+dx,ny=p.y+dy;lock
  p.x=nx;p.y=ny;sfx('step');if(w=='myší díra')sfx('squeak');if(w=='zaječí okno')sfx('boing');
  if(phase==2&&hubi&&p.x==hubi[0]&&p.y==hubi[1]){
   if(P.some(q=>q!==p&&q.x==p.x&&q.y==p.y)){over=true;draw();sfx('win');
-   setTimeout(()=>say('Máme tě, Hubi! Hurá! Jste nejlepší lovci strašidel. Dobroty jsou zachráněné!',1.1,.95),4200);return}
+   say('Máme tě, Hubi! Hurá! Jste nejlepší lovci strašidel. Dobroty jsou zachráněné!',1.1,.95);return}
   pinned=P.length-1;sfx('boo');
   say(rnd(['Uf, skoro! Někdo je u mě v místnosti. Rychle, další lovec sem, než uteču!',
   'Jejda, našli mě! Ale jeden mě nechytí. Kde je druhý lovec?']),1.4,1.05,()=>afterTurn(true));return}
